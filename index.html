@@ -260,7 +260,7 @@ node agent_daemon.mjs --cycles=20 --interval=30
 
   <script>
     const CG_BASE = "https://api.geckoterminal.com/api/v2";
-    const SOLANA_RPCS = ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com"];
+    const SOLANA_RPCS = ["https://solana-rpc.publicnode.com"];
 
     const state = {
       cashUsd: 10000,
@@ -348,14 +348,25 @@ node agent_daemon.mjs --cycles=20 --interval=30
 
       let pools = [];
       try {
-        const [cgRes, slotRes] = await Promise.all([
-          fetch(`${CG_BASE}/networks/solana/trending_pools`),
+        const cachedRaw = sessionStorage.getItem("gs_cg_pools_v1");
+        const cached = cachedRaw ? JSON.parse(cachedRaw) : null;
+        const freshCache = cached && (Date.now() - cached.ts < 25000) && Array.isArray(cached.pools) && cached.pools.length > 0;
+        const [cgJson, slotRes] = await Promise.all([
+          freshCache
+            ? Promise.resolve({ data: null, cachedPools: cached.pools })
+            : fetch(`${CG_BASE}/networks/solana/trending_pools?page=1`).then(async r => {
+                if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                return r.json();
+              }),
           rpc("getSlot")
         ]);
         if (slotRes) state.lastSlot = slotRes;
-        if (!cgRes.ok) throw new Error(`HTTP ${cgRes.status}`);
-        const json = await cgRes.json();
-        pools = (json.data || []).map(parsePool);
+        if (cgJson.cachedPools) {
+          pools = cgJson.cachedPools;
+        } else {
+          pools = (cgJson.data || []).map(parsePool);
+          if (pools.length) sessionStorage.setItem("gs_cg_pools_v1", JSON.stringify({ ts: Date.now(), pools }));
+        }
       } catch {
         pools = [
           { poolId: "sol_demo_1", poolAddress: "7qbRF6YsyGuLUVs6Y1q64bdVrfe4ZcUUz1JRdoVNUJnm", name: "JUP / SOL", symbol: "JUP", dex: "RAYDIUM", baseMint: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN", priceUsd: 0.94, liquidityUsd: 4200000, volume24hUsd: 6100000, volToLiq: 1.45, buySharePct: 54.2, ageHours: 4200 },

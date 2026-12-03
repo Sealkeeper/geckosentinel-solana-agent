@@ -35,16 +35,30 @@ export const DEFAULT_POLICY = {
   requireRenouncedAuthorities: true,
 };
 
-async function fetchJson(endpoint) {
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), 9000);
-  try {
-    const res = await fetch(`${API_BASE}${endpoint}`, { headers: HEADERS, signal: ctrl.signal });
-    if (!res.ok) throw new Error(`CoinGecko HTTP ${res.status}`);
-    return await res.json();
-  } finally {
-    clearTimeout(t);
+async function fetchJson(endpoint, retries = 3) {
+  let lastErr;
+  for (let attempt = 0; attempt < retries; attempt++) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 9000);
+    try {
+      const res = await fetch(`${API_BASE}${endpoint}`, { headers: HEADERS, signal: ctrl.signal });
+      if ((res.status === 429 || res.status >= 500) && attempt < retries - 1) {
+        const retryAfter = Number(res.headers.get("retry-after")) || (attempt + 1) * 3;
+        await new Promise((r) => setTimeout(r, Math.min(retryAfter, 10) * 1000));
+        continue;
+      }
+      if (!res.ok) throw new Error(`CoinGecko HTTP ${res.status}`);
+      return await res.json();
+    } catch (err) {
+      lastErr = err;
+      if (attempt < retries - 1) {
+        await new Promise((r) => setTimeout(r, (attempt + 1) * 2500));
+      }
+    } finally {
+      clearTimeout(t);
+    }
   }
+  throw lastErr || new Error("CoinGecko fetch failed");
 }
 
 async function solanaRpc(method, params = []) {
