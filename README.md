@@ -1,4 +1,6 @@
-# GeckoSentinel — Autonomous Goal-Driven Solana Watchtower & Grounded AI Agent
+﻿# GeckoSentinel — Autonomous Goal-Driven Solana Watchtower & Grounded AI Agent
+
+[![Live API & Engine CI](https://github.com/Sealkeeper/geckosentinel-solana-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/Sealkeeper/geckosentinel-solana-agent/actions/workflows/ci.yml)
 
 > **Superteam × CoinGecko `Long Tail` Solana Hackathon — AI Agents Track**
 > **Live Autonomous Mission Control**: **[https://sealkeeper.github.io/geckosentinel-solana-agent/](https://sealkeeper.github.io/geckosentinel-solana-agent/)**
