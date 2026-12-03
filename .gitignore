@@ -1,0 +1,6 @@
+node_modules/
+.env
+*.mp4
+*.webm
+_tmp_*
+agent_decisions.jsonl

@@ -1,0 +1,24 @@
+{
+  "name": "geckosentinel-solana-agent",
+  "version": "1.0.0",
+  "description": "GeckoSentinel — Autonomous goal-driven Solana watchtower, grounded paper-trading agent & webhook sentinel powered by CoinGecko Onchain API and Solana Mainnet RPC.",
+  "type": "module",
+  "main": "agent_daemon.mjs",
+  "scripts": {
+    "run-once": "node agent_daemon.mjs --cycles=1",
+    "watch": "node agent_daemon.mjs --cycles=5 --interval=20",
+    "test": "node test.mjs"
+  },
+  "keywords": [
+    "solana",
+    "coingecko",
+    "ai-agent",
+    "autonomous",
+    "paper-trading",
+    "superteam"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
