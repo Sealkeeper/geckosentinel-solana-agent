@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%23059669'/><text x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' fill='%2303110d' font-family='sans-serif' font-weight='900' font-size='30'>GS</text></svg>" />
   <title>GeckoSentinel — Autonomous Solana Watchtower & Grounded AI Agent</title>
   <style>
     :root {
@@ -72,8 +73,9 @@
     .kpi-lbl { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
     .kpi-val { font-size: 25px; font-weight: 900; margin-top: 4px; font-variant-numeric: tabular-nums; }
 
-    .grid { display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 16px; align-items: start; }
-    @media (max-width: 1060px) { .grid { grid-template-columns: 1fr; } }
+    .grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr); gap: 16px; align-items: start; }
+    @media (max-width: 1060px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+    .col, .card { min-width: 0; max-width: 100%; }
 
     .col { display: flex; flex-direction: column; gap: 16px; }
     .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
@@ -347,7 +349,7 @@ node agent_daemon.mjs --cycles=20 --interval=30
       let pools = [];
       try {
         const [cgRes, slotRes] = await Promise.all([
-          fetch(`${CG_BASE}/networks/solana/trending_pools?page=1`),
+          fetch(`${CG_BASE}/networks/solana/trending_pools`),
           rpc("getSlot")
         ]);
         if (slotRes) state.lastSlot = slotRes;
