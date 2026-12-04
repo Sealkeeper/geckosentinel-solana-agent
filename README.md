@@ -19,6 +19,19 @@ Most crypto "AI Agents" are stateless chatbots that hallucinate numbers or requi
 
 ---
 
+## System Architecture
+
+```mermaid
+flowchart LR
+  T["30s Autonomous Timer (Web UI or 24/7 Node Daemon)"] --> OBS["1. Observe: CoinGecko Onchain API (429 Backoff)"]
+  OBS --> VER["2. Verify: Solana Mainnet RPC (getSlot + SPL Mint/Freeze)"]
+  VER --> DEC["3. Decide: Deterministic Policy Gate (Liq / Vol-Liq / BuyShare)"]
+  DEC --> ACT["4. Act: $10K Paper Vault (Auto SL/TP) + Discord/Slack/Feishu Webhook"]
+  ACT --> AUD["5. Audit: Append-Only Grounded Receipts + Cited Q&A Console"]
+```
+
+---
+
 ## How CoinGecko API is Used
 
 GeckoSentinel consumes the **CoinGecko Onchain API** (`https://pro-api.coingecko.com/api/v3/onchain` via optional `COINGECKO_API_KEY`, with automatic zero-config fallback to public **GeckoTerminal v2 API** `https://api.geckoterminal.com/api/v2`):
