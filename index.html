@@ -348,9 +348,11 @@ node agent_daemon.mjs --cycles=20 --interval=30
 
       let pools = [];
       try {
-        const cachedRaw = sessionStorage.getItem("gs_cg_pools_v1");
-        const cached = cachedRaw ? JSON.parse(cachedRaw) : null;
-        const freshCache = cached && (Date.now() - cached.ts < 25000) && Array.isArray(cached.pools) && cached.pools.length > 0;
+        let cached = null;
+        try {
+          cached = JSON.parse(localStorage.getItem("gs_cg_pools_v1") || "null");
+        } catch {}
+        const freshCache = cached && (Date.now() - cached.ts < 60000) && Array.isArray(cached.pools) && cached.pools.length > 0;
         const [cgJson, slotRes] = await Promise.all([
           freshCache
             ? Promise.resolve({ data: null, cachedPools: cached.pools })
@@ -365,7 +367,9 @@ node agent_daemon.mjs --cycles=20 --interval=30
           pools = cgJson.cachedPools;
         } else {
           pools = (cgJson.data || []).map(parsePool);
-          if (pools.length) sessionStorage.setItem("gs_cg_pools_v1", JSON.stringify({ ts: Date.now(), pools }));
+          if (pools.length) {
+            try { localStorage.setItem("gs_cg_pools_v1", JSON.stringify({ ts: Date.now(), pools })); } catch {}
+          }
         }
       } catch {
         pools = [
