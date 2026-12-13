@@ -4,6 +4,7 @@
 
 > **Superteam × CoinGecko `Long Tail` Solana Hackathon — AI Agents Track**
 > **Live Autonomous Mission Control**: **[https://sealkeeper.github.io/geckosentinel-solana-agent/](https://sealkeeper.github.io/geckosentinel-solana-agent/)**
+> **Video Demo (31s Narrated Walkthrough)**: **[https://youtu.be/e8v6ZHYk5Jo](https://youtu.be/e8v6ZHYk5Jo)** ([Backup HD Web Player](https://sealkeeper.github.io/geckosentinel-solana-agent/demo.html))
 > **Data Attribution**: Live Solana DEX pools & prices powered by **[CoinGecko API](https://www.coingecko.com/en/api)** & GeckoTerminal.
 
 ![GeckoSentinel Live Autonomous Loop](docs/sentinel-mission.png)
