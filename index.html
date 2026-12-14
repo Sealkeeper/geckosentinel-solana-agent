@@ -261,6 +261,24 @@ node agent_daemon.mjs --cycles=20 --interval=30
   <script>
     const CG_BASE = "https://api.geckoterminal.com/api/v2";
     const SOLANA_RPCS = ["https://solana-rpc.publicnode.com"];
+    const SHARED_TREND_KEY = "sealkeeper_cg_sol_trending_v1";
+    const SHARED_COOLDOWN_KEY = "sealkeeper_gt_cooldown_until";
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function getSharedCooldown() {
+      try { return Number(localStorage.getItem(SHARED_COOLDOWN_KEY) || 0); } catch { return 0; }
+    }
+    function setSharedCooldown(ms = 35000) {
+      try { localStorage.setItem(SHARED_COOLDOWN_KEY, String(Date.now() + ms)); } catch {}
+    }
 
     const state = {
       cashUsd: 10000,
@@ -348,17 +366,33 @@ node agent_daemon.mjs --cycles=20 --interval=30
 
       let pools = [];
       try {
-        let cached = null;
+        let cachedPools = null;
         try {
-          cached = JSON.parse(localStorage.getItem("gs_cg_pools_v1") || "null");
+          const shared = JSON.parse(localStorage.getItem(SHARED_TREND_KEY) || "null");
+          if (shared && (Date.now() - shared.ts < 120000) && Array.isArray(shared.data) && shared.data.length > 0) {
+            cachedPools = shared.data.map(parsePool);
+          } else {
+            const cached = JSON.parse(localStorage.getItem("gs_cg_pools_v1") || "null");
+            if (cached && (Date.now() - cached.ts < 120000) && Array.isArray(cached.pools) && cached.pools.length > 0) {
+              cachedPools = cached.pools;
+            }
+          }
         } catch {}
-        const freshCache = cached && (Date.now() - cached.ts < 60000) && Array.isArray(cached.pools) && cached.pools.length > 0;
+        const inCooldown = Date.now() < getSharedCooldown();
         const [cgJson, slotRes] = await Promise.all([
-          freshCache
-            ? Promise.resolve({ data: null, cachedPools: cached.pools })
+          cachedPools
+            ? Promise.resolve({ data: null, cachedPools })
+            : inCooldown
+            ? Promise.reject(new Error("Rate-limit cooldown"))
             : fetch(`${CG_BASE}/networks/solana/trending_pools?page=1`).then(async r => {
-                if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                if (!r.ok) {
+                  setSharedCooldown(35000);
+                  throw new Error(`HTTP ${r.status}`);
+                }
                 return r.json();
+              }).catch(err => {
+                setSharedCooldown(35000);
+                throw err;
               }),
           rpc("getSlot")
         ]);
@@ -366,13 +400,17 @@ node agent_daemon.mjs --cycles=20 --interval=30
         if (cgJson.cachedPools) {
           pools = cgJson.cachedPools;
         } else {
-          pools = (cgJson.data || []).map(parsePool);
+          const rawData = cgJson.data || [];
+          pools = rawData.map(parsePool);
           if (pools.length) {
-            try { localStorage.setItem("gs_cg_pools_v1", JSON.stringify({ ts: Date.now(), pools })); } catch {}
+            try {
+              localStorage.setItem("gs_cg_pools_v1", JSON.stringify({ ts: Date.now(), pools }));
+              localStorage.setItem(SHARED_TREND_KEY, JSON.stringify({ ts: Date.now(), data: rawData }));
+            } catch {}
           }
         }
       } catch {
-        pools = [
+        pools = state.observations.length ? state.observations : [
           { poolId: "sol_demo_1", poolAddress: "7qbRF6YsyGuLUVs6Y1q64bdVrfe4ZcUUz1JRdoVNUJnm", name: "JUP / SOL", symbol: "JUP", dex: "RAYDIUM", baseMint: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN", priceUsd: 0.94, liquidityUsd: 4200000, volume24hUsd: 6100000, volToLiq: 1.45, buySharePct: 54.2, ageHours: 4200 },
           { poolId: "sol_demo_2", poolAddress: "5rCf1DM8LjKTw4YqhnoLcngyZYeNnQqztScTogYHAS6", name: "KMNO / USDC", symbol: "KMNO", dex: "ORCA", baseMint: "KMNo3nJsBXfcpJTVhZcXLW7RmTwTt4GVFE7suUBo9sS", priceUsd: 0.148, liquidityUsd: 1650000, volume24hUsd: 2420000, volToLiq: 1.47, buySharePct: 56.1, ageHours: 2900 },
           { poolId: "sol_demo_3", poolAddress: "DemoWash11111111111111111111111111111111", name: "CHURN99 / SOL", symbol: "CHURN99", dex: "PUMPSWAP", baseMint: "", priceUsd: 0.0005, liquidityUsd: 18000, volume24hUsd: 920000, volToLiq: 51.1, buySharePct: 39.0, ageHours: 3.1 }
@@ -507,29 +545,36 @@ node agent_daemon.mjs --cycles=20 --interval=30
       const q = String(question || "").trim();
       if (!q) return;
       const box = document.getElementById("chatBox");
-      box.innerHTML += `<div class="msg-u">${q}</div>`;
+      box.innerHTML += `<div class="msg-u">${escapeHtml(q)}</div>`;
 
       const ql = q.toLowerCase();
       const posArr = [...state.positions.values()];
       const equity = state.cashUsd + posArr.reduce((s, p) => s + p.valueUsd, 0);
       let ans = "", cite = `Grounded in Cycle #${state.cycleCount} · Solana Slot ${state.lastSlot || "live"} · CoinGecko Onchain API`;
 
-      if (ql.includes("portfolio") || ql.includes("pnl") || ql.includes("holding")) {
-        const list = posArr.length ? posArr.map(p => `${p.symbol} ($${p.valueUsd.toFixed(0)}, ${p.pnlPct >= 0 ? "+" : ""}${p.pnlPct}%)`).join(", ") : "None yet";
+      if (ql.includes("portfolio") || ql.includes("pnl") || ql.includes("holding") || ql.includes("equity")) {
+        const list = posArr.length ? posArr.map(p => `${escapeHtml(p.symbol)} ($${p.valueUsd.toFixed(0)}, ${p.pnlPct >= 0 ? "+" : ""}${p.pnlPct}%)`).join(", ") : "None yet";
         ans = `Autonomous Vault Equity is <b>$${equity.toFixed(2)}</b> (Cash: $${state.cashUsd.toFixed(2)}, Open Positions: ${posArr.length}/4). Active holdings: ${list}.`;
-      } else if (ql.includes("reject") || ql.includes("why") || ql.includes("block")) {
+      } else if (ql.includes("reject") || ql.includes("why") || ql.includes("block") || ql.includes("skip")) {
         const rejs = state.decisions.filter(d => d.action !== "PAPER_BUY").slice(0, 4);
         ans = rejs.length
-          ? `Latest grounded rejections: ` + rejs.map(r => `<b>${r.symbol}</b> (${r.summary})`).join("; ") + "."
+          ? `Latest grounded rejections: ` + rejs.map(r => `<b>${escapeHtml(r.symbol)}</b> (${escapeHtml(r.summary)})`).join("; ") + "."
           : "No rejections recorded yet.";
-      } else if (ql.includes("rpc") || ql.includes("solana")) {
+      } else if (ql.includes("pass") || ql.includes("guardrail") || ql.includes("qualif") || ql.includes("eligible") || ql.includes("safe")) {
+        const pol = getPolicy();
+        const pass = state.observations.filter(p => p.liquidityUsd >= pol.minLiquidityUsd && p.volToLiq <= pol.maxVolToLiq && p.buySharePct >= pol.minBuySharePct).slice(0, 4);
+        ans = pass.length
+          ? `Live pools passing current guardrails ($${pol.minLiquidityUsd.toLocaleString()}+ liq, ≤${pol.maxVolToLiq}x churn, ≥${pol.minBuySharePct}% buys): ` +
+            pass.map(p => `<b>${escapeHtml(p.symbol)}</b> (Liq $${Math.round(p.liquidityUsd).toLocaleString()}, Buy ${p.buySharePct}%, Vol/Liq ${p.volToLiq}x)`).join("; ") + "."
+          : "No observed pools pass the current thresholds. Try relaxing Min Liquidity or Min Buy Share.";
+      } else if (ql.includes("rpc") || ql.includes("slot") || ql.includes("verif") || ql.includes("mint") || ql.includes("authority") || ql.includes("solana")) {
         ans = `Executed <b>${state.rpcCount}</b> live Solana Mainnet-Beta JSON-RPC <code>getAccountInfo</code> SPL mint checks at Slot <b>${state.lastSlot ? state.lastSlot.toLocaleString() : "live"}</b>. Every open paper position passed both Mint Authority and Freeze Authority renunciation verification.`;
       } else {
         const pol = getPolicy();
         const pass = state.observations.filter(p => p.liquidityUsd >= pol.minLiquidityUsd && p.volToLiq <= pol.maxVolToLiq && p.buySharePct >= pol.minBuySharePct).slice(0, 4);
         ans = pass.length
           ? `Live pools passing current guardrails ($${pol.minLiquidityUsd.toLocaleString()}+ liq, ≤${pol.maxVolToLiq}x churn, ≥${pol.minBuySharePct}% buys): ` +
-            pass.map(p => `<b>${p.symbol}</b> (Liq $${Math.round(p.liquidityUsd).toLocaleString()}, Buy ${p.buySharePct}%, Vol/Liq ${p.volToLiq}x)`).join("; ") + "."
+            pass.map(p => `<b>${escapeHtml(p.symbol)}</b> (Liq $${Math.round(p.liquidityUsd).toLocaleString()}, Buy ${p.buySharePct}%, Vol/Liq ${p.volToLiq}x)`).join("; ") + "."
           : "No observed pools pass the current thresholds. Try relaxing Min Liquidity or Min Buy Share.";
       }
 
